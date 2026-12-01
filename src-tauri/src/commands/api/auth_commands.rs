@@ -1,6 +1,7 @@
 use crate::api::api_client::ApiState;
 use crate::services::api::auth_service::{
-    AuthService, LoginRequest, RegisterRequest, VerifyRequest,
+    AuthService, ForgotPasswordRequest, LoginRequest, RegisterRequest, ResetPasswordRequest,
+    VerifyRequest,
 };
 use serde::Serialize;
 use tauri::State;
@@ -56,6 +57,40 @@ pub async fn login_user(
     api_state: State<'_, ApiState>,
 ) -> Result<CommandResponse, String> {
     match AuthService::login(&api_state, payload).await {
+        Ok(msg) => Ok(CommandResponse {
+            success: true,
+            message: msg,
+        }),
+        Err(err) => Ok(CommandResponse {
+            success: false,
+            message: err,
+        }),
+    }
+}
+
+#[tauri::command]
+pub async fn forgot_password(
+    payload: ForgotPasswordRequest,
+    api_state: State<'_, ApiState>,
+) -> Result<CommandResponse, String> {
+    match AuthService::forgot_password(&api_state, payload).await {
+        Ok(msg) => Ok(CommandResponse {
+            success: true,
+            message: msg,
+        }),
+        Err(err) => Ok(CommandResponse {
+            success: false,
+            message: err,
+        }),
+    }
+}
+
+#[tauri::command]
+pub async fn reset_password(
+    payload: ResetPasswordRequest,
+    api_state: State<'_, ApiState>,
+) -> Result<CommandResponse, String> {
+    match AuthService::reset_password(&api_state, payload).await {
         Ok(msg) => Ok(CommandResponse {
             success: true,
             message: msg,

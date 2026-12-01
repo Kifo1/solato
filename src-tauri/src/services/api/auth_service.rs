@@ -20,6 +20,18 @@ pub struct LoginRequest {
     pub password: String,
 }
 
+#[derive(Serialize, Deserialize)]
+pub struct ForgotPasswordRequest {
+    pub email: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct ResetPasswordRequest {
+    pub email: String,
+    pub code: String,
+    pub password: String,
+}
+
 pub struct AuthService;
 
 impl AuthService {
@@ -35,6 +47,22 @@ impl AuthService {
 
     pub async fn login(api_state: &ApiState, req: LoginRequest) -> Result<String, String> {
         let res: AuthResponse = api_state.post("/auth/public/login", &req).await?;
+        Self::handle_response(api_state, res).await
+    }
+
+    pub async fn forgot_password(
+        api_state: &ApiState,
+        req: ForgotPasswordRequest,
+    ) -> Result<String, String> {
+        let res: AuthResponse = api_state.post("/auth/public/forgot-password", &req).await?;
+        Self::handle_response(api_state, res).await
+    }
+
+    pub async fn reset_password(
+        api_state: &ApiState,
+        req: ResetPasswordRequest,
+    ) -> Result<String, String> {
+        let res: AuthResponse = api_state.post("/auth/public/reset-password", &req).await?;
         Self::handle_response(api_state, res).await
     }
 

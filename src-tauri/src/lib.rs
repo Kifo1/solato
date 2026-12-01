@@ -267,6 +267,8 @@ pub fn run() {
             commands::api::auth_commands::login_user,
             commands::api::auth_commands::logout,
             commands::api::auth_commands::verify_user,
+            commands::api::auth_commands::forgot_password,
+            commands::api::auth_commands::reset_password,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

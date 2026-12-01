@@ -1,12 +1,11 @@
 package de.kifo.solato.features.auth.service;
 
-import de.kifo.solato.features.auth.dto.AuthResponse;
-import de.kifo.solato.features.auth.dto.LoginRequest;
-import de.kifo.solato.features.auth.dto.RegisterRequest;
-import de.kifo.solato.features.auth.dto.VerifyRequest;
+import de.kifo.solato.features.auth.dto.*;
+import de.kifo.solato.features.auth.model.PasswordResetToken;
 import de.kifo.solato.features.auth.model.PendingRegistration;
 import de.kifo.solato.features.auth.model.RefreshToken;
 import de.kifo.solato.features.auth.model.User;
+import de.kifo.solato.features.auth.repository.PasswordResetTokenRepository;
 import de.kifo.solato.features.auth.repository.PendingRegistrationRepository;
 import de.kifo.solato.features.auth.repository.RefreshTokenRepository;
 import de.kifo.solato.features.auth.repository.UserRepository;
@@ -16,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -26,11 +27,14 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AuthService {
 
+    private static final long CODE_EXPIRY_SECONDS = 15 * 60L;
+
     private final JwtService jwtService;
     private final EmailService emailService;
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final PendingRegistrationRepository pendingRegistrationRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final PasswordEncoder passwordEncoder;
 
     private final SecureRandom secureRandom = new SecureRandom();
@@ -50,6 +54,7 @@ public class AuthService {
         pending.setEmail(email);
         pending.setPassword(passwordEncoder.encode(request.password()));
         pending.setVerificationCode(verifyCode);
+        pending.setExpiryDate(Instant.now().plusSeconds(CODE_EXPIRY_SECONDS));
 
         pendingRegistrationRepository.save(pending);
         emailService.sendVerificationCode(email, verifyCode);
@@ -72,7 +77,7 @@ public class AuthService {
             return new AuthResponse("Verification code expired. Please register again.", false);
         }
 
-        if (!pendingRegistration.getVerificationCode().equals(request.code())) {
+        if (!constantTimeEquals(pendingRegistration.getVerificationCode(), request.code())) {
             return new AuthResponse("Invalid verification code.", false);
         }
 
@@ -138,6 +143,63 @@ public class AuthService {
         return new AuthResponse("Token refreshed", true, newAccessToken, newRefreshToken);
     }
 
+    @Transactional
+    public AuthResponse forgotPassword(ForgotPasswordRequest request) {
+        String email = request.email();
+        Optional<User> userOptional = userRepository.findByEmail(email);
+
+        if (userOptional.isPresent()) {
+            String resetCode = generateVerifyCode();
+
+            PasswordResetToken resetToken = passwordResetTokenRepository.findByEmail(email)
+                    .orElseGet(PasswordResetToken::new);
+
+            resetToken.setEmail(email);
+            resetToken.setCode(resetCode);
+            resetToken.setExpiryDate(Instant.now().plusSeconds(CODE_EXPIRY_SECONDS));
+
+            passwordResetTokenRepository.save(resetToken);
+            emailService.sendPasswordResetCode(email, resetCode);
+        }
+
+        return new AuthResponse("If an account with this email exists, a reset code has been sent.", true);
+    }
+
+    @Transactional
+    public AuthResponse resetPassword(ResetPasswordRequest request) {
+        Optional<PasswordResetToken> resetTokenOptional = passwordResetTokenRepository.findByEmail(request.email());
+
+        if (resetTokenOptional.isEmpty()) {
+            return new AuthResponse("Invalid or expired reset code.", false);
+        }
+
+        PasswordResetToken resetToken = resetTokenOptional.get();
+
+        if (Instant.now().isAfter(resetToken.getExpiryDate())) {
+            passwordResetTokenRepository.delete(resetToken);
+            return new AuthResponse("Reset code expired. Please request a new one.", false);
+        }
+
+        if (!constantTimeEquals(resetToken.getCode(), request.code())) {
+            return new AuthResponse("Invalid reset code.", false);
+        }
+
+        Optional<User> userOptional = userRepository.findByEmail(request.email());
+        if (userOptional.isEmpty()) {
+            passwordResetTokenRepository.delete(resetToken);
+            return new AuthResponse("Invalid or expired reset code.", false);
+        }
+
+        User user = userOptional.get();
+        user.setPassword(passwordEncoder.encode(request.password()));
+        userRepository.save(user);
+
+        passwordResetTokenRepository.delete(resetToken);
+        refreshTokenRepository.deleteAllByUser(user);
+
+        return new AuthResponse("Password has been reset successfully.", true);
+    }
+
     private String createRefreshToken(@NotNull User user) {
         RefreshToken refreshToken = new RefreshToken();
         refreshToken.setUser(user);
@@ -150,5 +212,15 @@ public class AuthService {
     private String generateVerifyCode() {
         int num = secureRandom.nextInt(1000000);
         return String.format("%06d", num);
+    }
+
+    private boolean constantTimeEquals(String a, String b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                a.getBytes(StandardCharsets.UTF_8),
+                b.getBytes(StandardCharsets.UTF_8)
+        );
     }
 }

@@ -1111,4 +1111,88 @@ mod tests {
 
         server_handle.abort();
     }
+
+    #[tokio::test]
+    async fn forgot_password_and_reset_password_handle_success_and_validation_errors() {
+        use crate::services::api::auth_service::{ForgotPasswordRequest, ResetPasswordRequest};
+
+        let (base_url, server_handle) = spawn_mock_server(Arc::new(move |req| {
+            Box::pin(async move {
+                match req.path.as_str() {
+                    "/api/v1/auth/public/forgot-password" => {
+                        let body_json: serde_json::Value =
+                            serde_json::from_str(&req.body).unwrap();
+                        assert_eq!(body_json["email"], "user@example.com");
+                        MockResponse {
+                            status_line: "200 OK",
+                            body: r#"{"message":"If an account with this email exists, a reset code has been sent.","success":true,"accessToken":null,"refreshToken":null}"#.to_string(),
+                        }
+                    }
+                    "/api/v1/auth/public/reset-password" => {
+                        let body_json: serde_json::Value =
+                            serde_json::from_str(&req.body).unwrap();
+                        if body_json["code"] == "123456" {
+                            MockResponse {
+                                status_line: "200 OK",
+                                body: r#"{"message":"Password has been reset successfully.","success":true,"accessToken":null,"refreshToken":null}"#.to_string(),
+                            }
+                        } else {
+                            MockResponse {
+                                status_line: "400 Bad Request",
+                                body: r#"{"message":"Invalid reset code.","success":false,"accessToken":null,"refreshToken":null}"#.to_string(),
+                            }
+                        }
+                    }
+                    _ => MockResponse {
+                        status_line: "404 Not Found",
+                        body: "{}".to_string(),
+                    },
+                }
+            })
+        }))
+        .await;
+
+        let store = MockTokenStore::with_token(None);
+        let api = ApiState::new_with_store(base_url, store.clone());
+
+        let forgot_msg = AuthService::forgot_password(
+            &api,
+            ForgotPasswordRequest {
+                email: "user@example.com".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            forgot_msg,
+            "If an account with this email exists, a reset code has been sent."
+        );
+        assert!(!api.is_logged_in());
+
+        let reset_err = AuthService::reset_password(
+            &api,
+            ResetPasswordRequest {
+                email: "user@example.com".to_string(),
+                code: "000000".to_string(),
+                password: "New(Pass):2026?".to_string(),
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(reset_err, "Invalid reset code.");
+
+        let reset_ok = AuthService::reset_password(
+            &api,
+            ResetPasswordRequest {
+                email: "user@example.com".to_string(),
+                code: "123456".to_string(),
+                password: "New(Pass):2026?".to_string(),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(reset_ok, "Password has been reset successfully.");
+
+        server_handle.abort();
+    }
 }

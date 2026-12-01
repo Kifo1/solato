@@ -13,6 +13,16 @@ export interface VerifyRequest {
   code: string;
 }
 
+export interface ForgotPasswordRequest {
+  email: string;
+}
+
+export interface ResetPasswordRequest {
+  email: string;
+  code: string;
+  password: string;
+}
+
 export interface CommandResponse {
   success: boolean;
   message: string;

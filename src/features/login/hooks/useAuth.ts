@@ -1,7 +1,9 @@
 import {
   CommandResponse,
+  ForgotPasswordRequest,
   LoginRequest,
   RegisterRequest,
+  ResetPasswordRequest,
   VerifyRequest,
 } from '@/shared/lib/models/auth';
 import { getErrorMessage } from '@shared/lib/utils';
@@ -76,6 +78,22 @@ export function useAuth() {
     },
   });
 
+  const forgotPasswordMutation = useMutation({
+    mutationFn: async (payload: ForgotPasswordRequest) => {
+      const res = await invoke<CommandResponse>('forgot_password', { payload });
+      if (!res.success) throw new Error(res.message || 'Password reset request failed.');
+      return res;
+    },
+  });
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: async (payload: ResetPasswordRequest) => {
+      const res = await invoke<CommandResponse>('reset_password', { payload });
+      if (!res.success) throw new Error(res.message || 'Password reset failed.');
+      return res;
+    },
+  });
+
   const logoutMutation = useMutation({
     mutationFn: async () => {
       return await invoke<string>('logout');
@@ -103,6 +121,18 @@ export function useAuth() {
     verify: verifyMutation.mutateAsync,
     isVerifying: verifyMutation.isPending,
     verifyError: verifyMutation.error ? getErrorMessage(verifyMutation.error) : null,
+
+    forgotPassword: forgotPasswordMutation.mutateAsync,
+    isRequestingPasswordReset: forgotPasswordMutation.isPending,
+    forgotPasswordError: forgotPasswordMutation.error
+      ? getErrorMessage(forgotPasswordMutation.error)
+      : null,
+
+    resetPassword: resetPasswordMutation.mutateAsync,
+    isResettingPassword: resetPasswordMutation.isPending,
+    resetPasswordError: resetPasswordMutation.error
+      ? getErrorMessage(resetPasswordMutation.error)
+      : null,
 
     logout: logoutMutation.mutateAsync,
     isLoggingOut: logoutMutation.isPending,

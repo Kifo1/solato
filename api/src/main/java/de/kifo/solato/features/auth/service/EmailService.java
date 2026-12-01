@@ -26,7 +26,22 @@ public class EmailService {
         try {
             resend.emails().send(params);
         } catch (ResendException e) {
-            throw new RuntimeException("Verification E-Mail could not be sent.", e);
+            throw new EmailDeliveryException("Verification E-Mail could not be sent.", e);
+        }
+    }
+
+    public void sendPasswordResetCode(String toEmail, String code) {
+        CreateEmailOptions params = CreateEmailOptions.builder()
+                .from("Solato <noreply@solato.app>")
+                .to(toEmail)
+                .subject("Password Reset Code")
+                .html("<p>You requested a password reset for your Solato account.</p><p>Your password reset code is: <strong>" + code + "</strong></p><p>This code is valid for 15 minutes. If you did not request this, you can safely ignore this email.</p>")
+                .build();
+
+        try {
+            resend.emails().send(params);
+        } catch (ResendException e) {
+            throw new EmailDeliveryException("Password reset E-Mail could not be sent.", e);
         }
     }
 }
